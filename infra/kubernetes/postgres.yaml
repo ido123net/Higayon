@@ -1,5 +1,5 @@
 # Single-node hobby deployment. The PVC uses K3s local-path storage on the
-# encrypted EC2 root volume. This is persistent across pod restarts, not a backup.
+# cluster host disk. This is persistent across pod restarts, not a backup.
 apiVersion: v1
 kind: Service
 metadata:

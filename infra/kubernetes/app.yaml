@@ -12,6 +12,7 @@ metadata:
 data:
   DEBUG: "false"
   TRUST_PROXY: "true"
+  METRICS_PORT: "9091"
   ALLOWED_HOSTS: crossword.example.com
   CSRF_TRUSTED_ORIGINS: https://crossword.example.com
   OWNER_EMAIL: owner@example.com

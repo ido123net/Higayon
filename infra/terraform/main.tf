@@ -22,6 +22,7 @@ resource "kubernetes_config_map_v1" "app" {
   data = {
     DEBUG                = "false"
     TRUST_PROXY          = "true"
+    METRICS_PORT         = "9091"
     ALLOWED_HOSTS        = var.hostname
     CSRF_TRUSTED_ORIGINS = "https://${var.hostname}"
     OWNER_EMAIL          = var.owner_email
@@ -60,15 +61,18 @@ resource "kubernetes_ingress_v1" "app" {
   metadata {
     name      = "higayon"
     namespace = kubernetes_namespace_v1.app.metadata[0].name
-    annotations = {
+    annotations = merge(var.ingress_tls_enabled ? {
       "cert-manager.io/cluster-issuer" = var.tls_issuer_name
-    }
+    } : {}, var.ingress_annotations)
   }
   spec {
     ingress_class_name = var.ingress_class
-    tls {
-      hosts       = [var.hostname]
-      secret_name = var.tls_secret_name
+    dynamic "tls" {
+      for_each = var.ingress_tls_enabled ? [true] : []
+      content {
+        hosts       = [var.hostname]
+        secret_name = var.tls_secret_name
+      }
     }
     rule {
       host = var.hostname

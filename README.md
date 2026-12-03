@@ -88,15 +88,23 @@ docker run --rm --env-file .env higayon:local python manage.py migrate --noinput
 
 The image installs the locked runtime dependencies, collects WhiteNoise static files and runs Gunicorn as a non-root user. Use external PostgreSQL for deployment. Docker's localhost is the container itself; configure DATABASE_URL accordingly.
 
+## Homelab deployment on Proxmox
+
+The current homelab deployment uses K3s, a fresh PostgreSQL database and
+Cloudflare Tunnel at `https://higayon.idofrenkel.com`. The application is healthy;
+Google credentials are configured and the login form redirects to Google; a
+complete owner sign-in remains a browser verification step. See
+[homelab configuration and operator commands](docs/HOMELAB.md).
+
 ## Kubernetes deployment
 
-The personal K3s cluster is hosted on a single AWS EC2 instance. The shared
-infrastructure repository manages K3s, Traefik, cert-manager and the Let's
-Encrypt issuers. This app repository manages Higayon and its optional
+The shared infrastructure repository manages the K3s host, Traefik and public
+connectivity. The current Proxmox path uses Cloudflare Tunnel; directly exposed
+hosts can use cert-manager and the Let's Encrypt issuers. This app repository manages Higayon and its optional
 single-node PostgreSQL database. A managed database is not provisioned.
 
 For this hobby deployment, `infra/kubernetes/postgres.yaml` creates PostgreSQL
-17 on K3s `local-path` storage (10 GiB on the encrypted EC2 root disk). That
+17 on K3s `local-path` storage (10 GiB on the cluster host disk). That
 volume survives pod restarts but is not an offsite backup and will be lost with
 the host. Offsite backups are currently disabled. To use an external PostgreSQL
 instead, skip the manifest and set `DATABASE_URL` to that database.

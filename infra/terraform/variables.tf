@@ -49,3 +49,15 @@ variable "ingress_enabled" {
   type    = bool
   default = true
 }
+
+variable "ingress_tls_enabled" {
+  type        = bool
+  default     = true
+  description = "Terminate TLS at this Ingress. Disable only behind an HTTPS-terminating trusted proxy such as Cloudflare Tunnel."
+}
+
+variable "ingress_annotations" {
+  type        = map(string)
+  default     = {}
+  description = "Additional annotations for the selected ingress controller."
+}

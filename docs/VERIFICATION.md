@@ -1,5 +1,28 @@
 # Verification — 2026-11-16
 
+## Proxmox homelab — 2026-12-03
+
+- Deployed verified release v0.1.1 by immutable image digest into namespace
+  `higayon`, using a fresh PostgreSQL 17 database and 10 GiB persistent volume.
+  No prior application data was imported; AWS was not accessed.
+- The migration Job completed before the app Deployment. PostgreSQL and the
+  application both report Ready. Runtime credentials live in existing
+  Kubernetes Secrets, outside Terraform and Git.
+- Added configurable upstream TLS termination. Direct-ingress TLS defaults are
+  preserved. Both mocked ingress tests pass; Terraform validates and formats.
+- Public HTTPS live/readiness endpoints and the Hebrew login page return 200
+  through Cloudflare Tunnel. Unauthenticated API requests return 401.
+- Google credentials were supplied privately and applied outside Terraform.
+  A rolling restart completed. The Google form, CSRF-protected authorization
+  request, matching client ID, OAuth state and public HTTPS callback were
+  verified without displaying credentials. Complete account sign-in remains
+  untested; there is no local-login bypass.
+- SQLite tests: 22 run, with the PostgreSQL row-locking-specific test skipped.
+  Ruff, formatting and ty pass. No new browser or real Google OAuth test ran.
+- The existing GitHub promotion workflow still targets AWS. Homelab releases
+  are manual, and offsite database backups remain unconfigured.
+
+
 Implemented and run locally:
 
 - SQLite migrations, Django system checks and migration-drift check pass.
