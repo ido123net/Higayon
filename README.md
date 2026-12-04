@@ -219,29 +219,34 @@ A successful tagged build triggers **Promote production** automatically.
 The workflow verifies the recorded release and digest, then serializes deployments.
 An ordinary push to `main` runs checks. For a retry or rollback, manually
 dispatch **Promote production** on `main` with a successful build run ID that
-still has its release metadata. A GitHub-hosted runner uses AWS OIDC and the
-Systems Manager session document `Higayon-K3sTunnel` to reach the K3s API on
-port 6443 through local port 6445.
+still has its release metadata. A GitHub-hosted runner joins the private
+Tailscale network using GitHub OIDC and reaches the homelab K3s API directly.
+The deployment no longer uses AWS or Session Manager.
 
 ### Configure production access
 
-- Restrict the GitHub `production` environment to `main`. The AWS deployment
-  role trusts that environment. Its Session Manager policy grants access to
-  the production instance and the fixed-port tunnel document.
-- Apply `kubectl apply -f infra/kubernetes/github-deploy.yaml` as an operator.
-  Store a token for the `higayon-github-deploy` service account as
-  `HIGAYON_KUBE_TOKEN` in the GitHub `production` environment. Set
-  `HIGAYON_KUBE_CA_DATA` to the base64 `certificate-authority-data` from the
-  production kubeconfig. Use `kubectl -n higayon create token
-  higayon-github-deploy --duration=24h` to issue a token and refresh the
-  environment secret before its actual expiration. The API server can cap the
-  requested lifetime. Refresh the token before pushing a release tag if it
-  has expired. A failed promotion can be retried with the same build run ID
-  after refreshing the token.
-- The public package allows anonymous image pulls. The first promotion with
-  this setup removes the old `higayon-ghcr` reference. Once it succeeds and
-  the old pods are gone, revoke the old classic token and remove the unused
-  registry Secret.
+Follow [GitHub deployment to the homelab](docs/GITHUB_DEPLOYMENT.md) for the
+Tailscale account, restricted network policy, GitHub federated identity and
+production environment values. The host's pinned Tailscale installation is
+owned by the shared infrastructure repository.
+
+- Restrict the GitHub `production` environment to `main`. The Tailscale identity
+  also checks the repository, branch and deployment workflow claims.
+- Apply `infra/kubernetes/github-deploy.yaml` as an operator. The service account
+  can update Higayon and run migration Jobs inside its namespace.
+- Set production variables `TS_CLIENT_ID`, `TS_AUDIENCE`,
+  `HIGAYON_TAILSCALE_IP` and `HIGAYON_KUBE_CA_DATA`, and secret
+  `HIGAYON_KUBE_TOKEN`, using the **homelab** cluster's values. The optional
+  `infra/kubernetes/github-deploy-token.yaml` creates a persistent credential for
+  unattended releases; Kubernetes fills its token outside Git and Terraform.
+  A short-lived token also works but needs renewal before it expires.
+- The public package allows anonymous image pulls. Promotions remove the
+  original `higayon-ghcr` pull-secret reference while retaining other references.
+
+The runner verifies the cluster CA and its existing `kubernetes` certificate
+name. Its mode-0600 kubeconfig is removed on success or failure. CI checks
+workflow syntax with pinned actionlint and exercises migration failure,
+rollout failure and credential cleanup using a simulated Kubernetes client.
 
 ### Hand off the existing Deployment
 

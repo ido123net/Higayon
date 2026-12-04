@@ -27,6 +27,7 @@ kube=(kubectl --namespace higayon --request-timeout=20s)
         metadata: {labels: {app: "higayon-migration"}},
         spec: (($pod | {serviceAccountName, volumes, securityContext}
           | with_entries(select(.value != null))) + {
+          automountServiceAccountToken: false,
           restartPolicy: "Never",
           imagePullSecrets: (($pod.imagePullSecrets // []) | map(select(.name != $legacy_pull_secret))),
           containers: [($app

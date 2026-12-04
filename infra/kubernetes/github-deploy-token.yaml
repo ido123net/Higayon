@@ -1,0 +1,11 @@
+# Optional persistent credential for unattended releases. Apply outside Terraform.
+# Kubernetes fills in the token; copy it privately into the GitHub production
+# environment's HIGAYON_KUBE_TOKEN secret. Never commit the populated Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: higayon-github-deploy-token
+  namespace: higayon
+  annotations:
+    kubernetes.io/service-account.name: higayon-github-deploy
+type: kubernetes.io/service-account-token

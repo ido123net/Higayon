@@ -1,5 +1,38 @@
 # Verification — 2026-11-16
 
+## Homelab GitHub deployment preparation — 2026-12-04
+
+- Replaced the AWS OIDC/Session Manager connection in the promotion workflow
+  with a private Tailscale connection using GitHub OIDC. Release provenance,
+  immutable image digests, production serialization and migration-before-rollout
+  are preserved. The workflow is being published through a pull request; a real GitHub
+  promotion remains the final validation step.
+- Pinned the Tailscale action by commit, its client version/archive checksum and
+  kubectl version. The latter's official distribution/checksum endpoint was
+  checked. Added checksum-pinned actionlint to CI and shell syntax checks.
+- Five shell integration tests pass using a simulated Kubernetes client. They
+  exercise the actual deployment scripts: digest/config validation, private
+  TLS configuration, preservation of runtime references, migration ordering,
+  failed-migration gating, failed rollout and removal of the private kubeconfig.
+  The SQLite suite runs 27 tests with one PostgreSQL-specific skip. Ruff,
+  formatting, ty, actionlint, ShellCheck, Terraform validation and both Terraform
+  ingress tests pass. Browser/PostgreSQL suites were not rerun for this change.
+- Applied the deployment service account and namespace Role to the actual
+  homelab. A controller-populated token and cluster CA were saved only in ignored
+  private files. Actual authorization checks allow Higayon updates and migration
+  creation, deny direct Secret/node reads and deny Grafana updates. A migration
+  pod specification passed server-side dry-run without creating a Job or running
+  migrations. The existing `kubernetes` certificate SAN verifies against its CA.
+- The shared infrastructure repository owns the optional Tailscale playbook and
+  system service. Tailscale 1.104.4 is installed on the existing VM, the daemon
+  is active, and its explicit UFW rule permits TCP 6443 only on `tailscale0` from
+  the Tailscale IPv4 range. No router forwarding, public API DNS or K3s restart
+  was introduced. The owner authorized the VM. A restricted CI grant, matching GitHub OIDC
+  identity and the production GitHub variables/secret are configured. An actual
+  ephemeral CI-tagged peer reached Kubernetes over verified HTTPS with the
+  deployment token; ports 22 and 8006 were blocked. The test peer/key were
+  removed. A real GitHub-hosted promotion remains the final validation step.
+
 ## Proxmox homelab — 2026-12-03
 
 - Deployed verified release v0.1.1 by immutable image digest into namespace
@@ -19,8 +52,8 @@
   untested; there is no local-login bypass.
 - SQLite tests: 22 run, with the PostgreSQL row-locking-specific test skipped.
   Ruff, formatting and ty pass. No new browser or real Google OAuth test ran.
-- The existing GitHub promotion workflow still targets AWS. Homelab releases
-  are manual, and offsite database backups remain unconfigured.
+- At this initial installation, GitHub promotions still targeted AWS and
+  homelab releases were manual. Offsite database backups remain unconfigured.
 
 
 Implemented and run locally:
