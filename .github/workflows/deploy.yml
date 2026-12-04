@@ -102,72 +102,53 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::619220674294:role/higayon-github-deploy
-          aws-region: eu-central-1
-          role-session-name: higayon-${{ github.run_id }}-${{ github.run_attempt }}
-          role-duration-seconds: 1800
-      - name: Install Session Manager plugin
-        run: |
-          curl --fail --silent --show-error --location \
-            https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb \
-            --output "$RUNNER_TEMP/session-manager-plugin.deb"
-          sudo dpkg --install "$RUNNER_TEMP/session-manager-plugin.deb"
-      - name: Open tunnel and deploy
+      - name: Check homelab configuration
         env:
-          INSTANCE_ID: i-0c66bde908bbebead
+          TS_CLIENT_ID: ${{ vars.TS_CLIENT_ID }}
+          TS_AUDIENCE: ${{ vars.TS_AUDIENCE }}
+          HIGAYON_TAILSCALE_IP: ${{ vars.HIGAYON_TAILSCALE_IP }}
           HIGAYON_KUBE_CA_DATA: ${{ vars.HIGAYON_KUBE_CA_DATA }}
           HIGAYON_KUBE_TOKEN: ${{ secrets.HIGAYON_KUBE_TOKEN }}
           RELEASE_IMAGE: ${{ needs.verify.outputs.image }}
           RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
+          : "${TS_CLIENT_ID:?Configure the production Tailscale federated client ID}"
+          : "${TS_AUDIENCE:?Configure the production Tailscale OIDC audience}"
+          bash scripts/deploy_homelab.sh --check-config
+      - name: Install pinned kubectl
+        run: |
           set -euo pipefail
-          : "${HIGAYON_KUBE_TOKEN:?Configure the production Kubernetes token}"
-          : "${HIGAYON_KUBE_CA_DATA:?Configure the production Kubernetes CA}"
-          umask 077
-          export KUBECONFIG
-          KUBECONFIG=$(mktemp "$RUNNER_TEMP/higayon-kubeconfig.XXXXXXXX")
-          jq -n '{
-            apiVersion: "v1", kind: "Config",
-            clusters: [{name: "k3s", cluster: {
-              server: "https://127.0.0.1:6445",
-              "certificate-authority-data": env.HIGAYON_KUBE_CA_DATA
-            }}],
-            users: [{name: "release", user: {token: env.HIGAYON_KUBE_TOKEN}}],
-            contexts: [{name: "production", context: {
-              cluster: "k3s", user: "release", namespace: "higayon"
-            }}],
-            "current-context": "production"
-          }' > "$KUBECONFIG"
-          unset HIGAYON_KUBE_TOKEN
-
-          # Session Manager prints its session ID when the tunnel starts.
-          tunnel_log=$(mktemp "$RUNNER_TEMP/higayon-tunnel.XXXXXXXX")
-          aws ssm start-session --target "$INSTANCE_ID" \
-            --document-name Higayon-K3sTunnel > "$tunnel_log" 2>&1 &
-          tunnel_pid=$!
-          # shellcheck disable=SC2329
-          end_session() {
-            local session_id
-            session_id=$(awk '/Starting session with SessionId:/ {print $NF; exit}' "$tunnel_log")
-            if [[ "$session_id" =~ ^higayon-[0-9]+-[0-9]+-[a-zA-Z0-9]+$ ]]; then
-              aws ssm terminate-session --session-id "$session_id" >/dev/null || true
-            fi
-            kill "$tunnel_pid" 2>/dev/null || true
-          }
-          trap end_session EXIT
-          for _ in {1..30}; do
-            if kubectl --request-timeout=3s -n higayon get deployment higayon -o name; then
-              bash scripts/deploy_release.sh
-              exit
-            fi
-            if ! kill -0 "$tunnel_pid" 2>/dev/null; then
-              cat "$tunnel_log" >&2
-              exit 1
-            fi
-            sleep 1
-          done
-          cat "$tunnel_log" >&2
-          echo "Timed out reaching the Higayon Deployment through Session Manager" >&2
-          exit 1
+          version=v1.36.6
+          mkdir -p "$RUNNER_TEMP/higayon-bin"
+          base="https://dl.k8s.io/release/$version/bin/linux/amd64"
+          curl --fail --silent --show-error --location "$base/kubectl" \
+            --output "$RUNNER_TEMP/higayon-bin/kubectl"
+          curl --fail --silent --show-error --location "$base/kubectl.sha256" \
+            --output "$RUNNER_TEMP/higayon-bin/kubectl.sha256"
+          cd "$RUNNER_TEMP/higayon-bin"
+          printf '%s  kubectl\n' "$(cat kubectl.sha256)" | sha256sum --check -
+          chmod 755 kubectl
+          echo "$RUNNER_TEMP/higayon-bin" >> "$GITHUB_PATH"
+      - name: Connect to the homelab
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:higayon-ci
+          version: 1.104.4
+          sha256sum: 624ea093d47d62cf56f17b8332d74b8decda4a1faa610ebc60a1de334b2b3dc9
+          args: --accept-dns=false
+          ping: ${{ vars.HIGAYON_TAILSCALE_IP }}
+      - name: Migrate and deploy the verified image
+        env:
+          HIGAYON_TAILSCALE_IP: ${{ vars.HIGAYON_TAILSCALE_IP }}
+          HIGAYON_KUBE_CA_DATA: ${{ vars.HIGAYON_KUBE_CA_DATA }}
+          HIGAYON_KUBE_TOKEN: ${{ secrets.HIGAYON_KUBE_TOKEN }}
+          RELEASE_IMAGE: ${{ needs.verify.outputs.image }}
+          RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/deploy_homelab.sh
+      - name: Check public database readiness
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 \
+            --retry-connrefused --connect-timeout 10 --max-time 30 \
+            https://higayon.idofrenkel.com/health/ready/

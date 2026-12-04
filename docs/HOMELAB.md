@@ -87,8 +87,10 @@ For a new app release, prepare a uniquely named migration Job from the app
 manifest and the verified image digest. Wait for migration completion before
 updating the Deployment to that same digest. The initial generated manifests
 are `.local/homelab/migration.yaml` and `.local/homelab/deployment.yaml`.
-The existing GitHub promotion workflow still targets the earlier AWS path;
-it has not been changed to deploy to the homelab.
+The GitHub promotion workflow now targets the homelab over a private Tailscale
+connection. See [GitHub deployment setup](GITHUB_DEPLOYMENT.md). Activation needs
+the Tailscale account/device sign-in, federated identity and production GitHub
+environment values. A real GitHub-hosted homelab promotion remains untested.
 
 ## Verification and storage limits
 
